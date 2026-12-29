@@ -561,20 +561,32 @@ run_all (gpointer data)
 /**
  * load_module_if_not_installed:
  *
- * Uses the installed module if present, otherwise the freshly built one,
- * so the suite runs both before and after "cmake --install". Loading both
- * would register the same types twice.
+ * Uses an installed module if Evolution finds one (system module dir or the
+ * user's module dir), otherwise the freshly built one, so the suite runs
+ * both before and after "cmake --install". Loading two copies would
+ * register the same types twice.
+ *
+ * The test runs with its own HOME, so a copy in the real user's module dir
+ * is not seen; only the system dir and the test HOME are searched.
  */
 static void
 load_module_if_not_installed (void)
 {
 	const gchar *module = g_getenv ("RFT_MODULE");
-	g_autofree gchar *installed = g_build_filename (EVOLUTION_MODULEDIR, "module-reply-from-to.so", NULL);
+	GPtrArray *dirs = e_util_get_directory_variants (EVOLUTION_MODULEDIR, EVOLUTION_PREFIX, TRUE);
 
-	if (g_file_test (installed, G_FILE_TEST_EXISTS)) {
-		fprintf (result_fp, "{\"case\":\"module\",\"path\":\"%s\"}\n", installed);
-		return;
+	for (guint i = 0; dirs && i < dirs->len; i++) {
+		g_autofree gchar *installed = g_build_filename (dirs->pdata[i], "module-reply-from-to.so", NULL);
+
+		if (g_file_test (installed, G_FILE_TEST_EXISTS)) {
+			fprintf (result_fp, "{\"case\":\"module\",\"path\":\"%s\"}\n", installed);
+			g_ptr_array_unref (dirs);
+			return;
+		}
 	}
+	if (dirs)
+		g_ptr_array_unref (dirs);
+
 	if (module && e_module_load_file (module)) {
 		fprintf (result_fp, "{\"case\":\"module\",\"path\":\"%s\"}\n", module);
 		return;

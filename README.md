@@ -42,6 +42,34 @@ laden keine Module aus dem System.
 
 ## Bauen und installieren
 
+Installiert wird nur die Datei `module-reply-from-to.so`. Evolution lädt
+Module aus zwei Verzeichnissen; das Modul gehört in **genau eines** davon.
+
+### Für den eigenen Benutzer (ohne sudo)
+
+```
+cmake -S . -B build -DUSER_INSTALL=ON
+cmake --build build
+cmake --install build
+evolution --force-shutdown
+```
+
+Seit evolution-data-server 3.40 durchsucht Evolution zusätzlich
+`~/.local/share/evolution/modules/`, aber nicht direkt dieses Verzeichnis: Es
+hängt den System-Modulpfad ohne sein Präfix an. Unter Ubuntu (Präfix `/usr`,
+Modulpfad `/usr/lib/evolution/modules`) ist das
+
+```
+~/.local/share/evolution/modules/lib/evolution/modules/
+```
+
+Unter Distributionen mit `/usr/lib64` entsprechend `…/modules/lib64/evolution/modules/`.
+CMake berechnet den Pfad mit `pkg-config` selbst und zeigt ihn beim
+Konfigurieren an. Ist `XDG_DATA_HOME` gesetzt, liegt er dort statt unter
+`~/.local/share`.
+
+### Für alle Benutzer (mit sudo)
+
 ```
 cmake -S . -B build
 cmake --build build
@@ -49,9 +77,16 @@ sudo cmake --install build
 evolution --force-shutdown
 ```
 
-Installiert wird nur `module-reply-from-to.so` in das Modulverzeichnis von
-Evolution (`pkg-config --variable=moduledir evolution-shell-3.0`, unter Ubuntu
-`/usr/lib/evolution/modules`). Evolution lädt Module nur von dort.
+Ziel ist das System-Modulverzeichnis (`pkg-config --variable=moduledir
+evolution-shell-3.0`, unter Ubuntu `/usr/lib/evolution/modules`).
+
+### Nicht beides gleichzeitig
+
+Liegt das Modul in beiden Verzeichnissen, lädt Evolution beide Kopien. Die
+zweite scheitert dann mit Meldungen wie
+`Two different plugins tried to register 'RftContent'`; wirksam bleibt die
+Fassung aus dem Systemverzeichnis, auch wenn die im Benutzerverzeichnis neuer
+ist. Vor einem Wechsel die andere Kopie entfernen (siehe Deinstallation).
 
 Das Modul erscheint **nicht** unter Bearbeiten → Plugins: Das ist eine Liste
 der alten Plugin-Schnittstelle, Module tauchen dort nie auf.
@@ -90,11 +125,19 @@ Absender gesetzt wurde oder nicht.
 ## Deinstallation
 
 ```
-sudo xargs rm -v < build/install_manifest.txt
+xargs rm -v < build/install_manifest.txt
 evolution --force-shutdown
 ```
 
-Ohne Build-Verzeichnis: `sudo rm /usr/lib/evolution/modules/module-reply-from-to.so`.
+Bei einer Installation für alle Benutzer `sudo` davor setzen.
+
+Ohne Build-Verzeichnis die Datei direkt löschen:
+
+```
+rm ~/.local/share/evolution/modules/lib/evolution/modules/module-reply-from-to.so
+sudo rm /usr/lib/evolution/modules/module-reply-from-to.so
+```
+
 Die Einstellungen entfernt `rm ~/.config/evolution/reply-from-to.ini`.
 
 ## Nach einem Evolution-Update neu bauen
@@ -108,6 +151,9 @@ rm -rf build
 cmake -S . -B build && cmake --build build
 sudo cmake --install build
 ```
+
+Bei der Installation für den eigenen Benutzer `-DUSER_INSTALL=ON` beim
+Konfigurieren angeben und `cmake --install build` ohne `sudo` aufrufen.
 
 Die Tests danach laufen lassen (siehe unten). Startet Evolution nach einem
 Update nicht mehr oder stürzt beim Antworten ab, zuerst das Modul entfernen.
@@ -148,9 +194,13 @@ echten Aktionen aus (kein Simulieren von Tastendrücken). Geprüft werden:
 - Versand an einen lokalen Test-SMTP-Server auf 127.0.0.1 (keine echten Mails):
   `MAIL FROM`, `From`, `Sender` und `Reply-To`
 
-Ist das Modul installiert, testet die Suite die installierte Fassung, sonst die
-aus `build/`. Beides gleichzeitig geht nicht, weil Evolution das installierte
-Modul immer lädt.
+Ist das Modul im Systemverzeichnis installiert, testet die Suite diese
+Fassung, sonst die aus `build/`. Beides gleichzeitig geht nicht, weil Evolution
+das installierte Modul immer lädt. Eine Kopie im eigenen Benutzerverzeichnis
+stört nicht: Die Tests laufen mit eigenem HOME. Mit `--user-module` legt die
+Suite das gebaute Modul in das Benutzer-Modulverzeichnis des Testprofils und
+prüft so die Installation ohne sudo (nur aussagekräftig, wenn im
+Systemverzeichnis keins liegt).
 
 Für die Tests ist die WebKit-Sandbox abgeschaltet, weil sie im Wegwerf-Profil
 nicht startet. Angezeigt werden dort nur selbst erzeugte Testmails.

@@ -427,6 +427,10 @@ def main() -> int:
     ap.add_argument("build_dir", type=Path)
     ap.add_argument("--keep", action="store_true", help="Testprofil nicht löschen")
     ap.add_argument("--only", help="nur diese Fälle (Komma-Liste), zur Fehlersuche")
+    ap.add_argument("--user-module", action="store_true",
+                    help="Modul in das Benutzer-Modulverzeichnis des Testprofils kopieren "
+                         "(testet die Installation ohne sudo; nur sinnvoll, wenn das Modul "
+                         "nicht im Systemverzeichnis liegt)")
     args = ap.parse_args()
     if args.only:
         wanted = set(args.only.split(","))
@@ -438,6 +442,14 @@ def main() -> int:
     home.mkdir()
     smtp = SmtpSink()
     setup_profile(home, smtp.port)
+    if args.user_module:
+        rel = subprocess.run(["pkg-config", "--variable=moduledir", "evolution-shell-3.0"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+        prefix = subprocess.run(["pkg-config", "--variable=prefix", "evolution-shell-3.0"],
+                                capture_output=True, text=True, check=True).stdout.strip()
+        target = home / ".local/share/evolution/modules" / os.path.relpath(rel, prefix)
+        target.mkdir(parents=True)
+        shutil.copy2(build / "module-reply-from-to.so", target)
 
     cases_file = home / "cases.txt"
     cases_file.write_text("".join(f"{n}|{f}|{u.format(home=home)}|{a}|{fl}\n"
